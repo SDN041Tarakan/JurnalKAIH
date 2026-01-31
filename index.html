@@ -1,0 +1,1205 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Jurnal KAIH - Sekolah Dasar</title>
+    
+    <!-- 1. Pustaka React & Babel -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- 2. Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- 3. Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+
+    <style>
+        /* Mengunci background utama browser */
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            background-color: #cbd5e1; /* Warna latar belakang desktop (abu-abu) */
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        /* Container utama yang mensimulasikan layar HP */
+        #root {
+            width: 100%;
+            max-width: 480px; /* Lebar maksimal menyerupai HP */
+            background-color: #f8fafc;
+            min-height: 100vh;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25); /* Bayangan agar timbul */
+            position: relative;
+            overflow-x: hidden; /* Mencegah geser samping */
+        }
+
+        .animate-fade-in-up { animation: fadeInUp 0.5s ease-out; }
+        @keyframes fadeInUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .animate-fade-in-down { animation: fadeInDown 0.3s ease-out; }
+        @keyframes fadeInDown { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Custom Scrollbar for list */
+        .student-list::-webkit-scrollbar { width: 6px; }
+        .student-list::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 4px; }
+        
+        .scrollbar-hide::-webkit-scrollbar {
+            display: none;
+        }
+        .scrollbar-hide {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+    // --- LOGIKA KONFIGURASI FIREBASE ---
+        let firebaseConfig = null;
+        let isConfigValid = false;
+
+        // Cek apakah ada config global dari environment
+        if (typeof __firebase_config !== 'undefined') {
+            try {
+                firebaseConfig = JSON.parse(__firebase_config);
+                isConfigValid = true;
+            } catch (e) {
+                console.error("Gagal parsing auto-config", e);
+            }
+        }
+
+        // Fallback Config (Gunakan Project Anda sendiri jika global tidak ada)
+        if (!isConfigValid) {
+            firebaseConfig = {
+                // GANTI DENGAN CONFIG FIREBASE ANDA
+                apiKey: "AIzaSyBPyQ7VvSnumxYWm3-TL8t_3qru15eX7fA", 
+                authDomain: "jurnal-smpn7-dedai.firebaseapp.com",
+                projectId: "jurnal-smpn7-dedai",
+                storageBucket: "jurnal-smpn7-dedai.firebasestorage.app",
+                messagingSenderId: "342279014464",
+                appId: "1:342279014464:web:51209b7c49675b2715b7a5"
+            };
+            
+            // Validasi sederhana
+            if (firebaseConfig.apiKey && !firebaseConfig.apiKey.includes("GANTI_DENGAN")) {
+                isConfigValid = true;
+            }
+        }
+
+        let auth, db;
+        // Gunakan variable __app_id jika tersedia untuk memastikan path Firestore sesuai rules
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'jurnal-kaih-sd';
+        
+        // --- URL GOOGLE SHEET (Opsional) ---
+        // Ganti dengan URL Web App Google Apps Script Anda jika ingin ekspor ke Excel
+        const GOOGLE_SHEET_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzJB7VqClxQS1gBz8pffXY0aRixGdqDK-YCdYTwQPy9ica_17-eBfbqTF9Iwz1gO-7s/exec"; 
+
+        if (isConfigValid) {
+            if (!firebase.apps.length) {
+                firebase.initializeApp(firebaseConfig);
+            }
+            auth = firebase.auth();
+            db = firebase.firestore();
+        }
+
+    // --- DATA GURU (DARI INPUT USER) ---
+        const TEACHERS = [
+            { id: 't_4A', name: 'WARTI', username: 'guru013', password: '123456', classId: '4A' },
+            { id: 't_4B', name: 'Lisa Anggraini', username: 'guru014', password: '123456', classId: '4B' },
+            { id: 't_4C', name: 'Noor Indah Pratiwi', username: 'guru015', password: '123456', classId: '4C' },
+            { id: 't_4D', name: 'Musdalifah Bennu', username: 'guru016', password: '123456', classId: '4D' },
+            { id: 't_5A', name: 'Anita Nurhasanah', username: 'guru017', password: '123456', classId: '5A' },
+            { id: 't_5B', name: 'Nursiah', username: 'guru018', password: '123456', classId: '5B' },
+            { id: 't_5C', name: 'Fitriani', username: 'guru019', password: '123456', classId: '5C' },
+            { id: 't_5D', name: 'YORISTAMIA', username: 'guru020', password: '123456', classId: '5D' }
+        ];
+
+    // --- DATA SISWA (DARI INPUT USER) ---
+        const ALL_STUDENTS = [
+            // KELAS 4A
+            { id: 's_4A_1', name: 'ADEEVA SHAFEEYA ANINDYA', classId: '4A' },
+            { id: 's_4A_2', name: 'AKIFAH NAYLAH TAUFIK', classId: '4A' },
+            { id: 's_4A_3', name: 'AKTEN DARIUS PETRUS', classId: '4A' },
+            { id: 's_4A_4', name: 'AL TRI CRISTIAN NAINGGOLAN', classId: '4A' },
+            { id: 's_4A_5', name: 'ALDERCY PASINO', classId: '4A' },
+            { id: 's_4A_6', name: 'ALIF PRATAMA', classId: '4A' },
+            { id: 's_4A_7', name: 'ANJANI NAFILAH', classId: '4A' },
+            { id: 's_4A_8', name: 'Aprilya Natifha Yansyah', classId: '4A' },
+            { id: 's_4A_9', name: 'AZIRAH AFRILIA', classId: '4A' },
+            { id: 's_4A_10', name: 'DAVID PAREWANG', classId: '4A' },
+            { id: 's_4A_11', name: 'FALEN PRATAMA FEY', classId: '4A' },
+            { id: 's_4A_12', name: 'FATIR AYSAR SABRAN', classId: '4A' },
+            { id: 's_4A_13', name: 'GRACIA INDRI KRISTIANI', classId: '4A' },
+            { id: 's_4A_14', name: 'JULIA DINDA PATASIK', classId: '4A' },
+            { id: 's_4A_15', name: 'LENDRY DANIEL', classId: '4A' },
+            { id: 's_4A_16', name: 'M. ALBI LUTFY', classId: '4A' },
+            { id: 's_4A_17', name: 'MEISIRA MASARRANG TANGKE', classId: '4A' },
+            { id: 's_4A_18', name: 'MOHAMMAD RAFA AZKA PUTRA', classId: '4A' },
+            { id: 's_4A_19', name: 'MUH. AZWIN ZIQO MAULANA', classId: '4A' },
+            { id: 's_4A_20', name: 'MUH. RIDWAN PUTRA HASJAN', classId: '4A' },
+            { id: 's_4A_21', name: 'MUHAMMAD ALFIAN NUR', classId: '4A' },
+            { id: 's_4A_22', name: 'MUHAMMAD AYAZ KURNIAWAN', classId: '4A' },
+            { id: 's_4A_23', name: 'MUHAMMAD GIAN ABQARI', classId: '4A' },
+            { id: 's_4A_24', name: 'MUHAMMAD IRSAT MAULANA', classId: '4A' },
+            { id: 's_4A_25', name: 'MUHAMMAD RADIT', classId: '4A' },
+            { id: 's_4A_26', name: 'NAJWA ALFAHIRA', classId: '4A' },
+            { id: 's_4A_27', name: 'NAVYAH BALKIS AQILLA', classId: '4A' },
+            { id: 's_4A_28', name: 'STEANA FELICIA AIKO', classId: '4A' },
+            // KELAS 4B
+            { id: 's_4B_1', name: 'ABDAN DZUL FADLI', classId: '4B' },
+            { id: 's_4B_2', name: 'ADELIA NAZWA', classId: '4B' },
+            { id: 's_4B_3', name: 'AKIFA AILA VARISHA', classId: '4B' },
+            { id: 's_4B_4', name: 'ALIFAH ZAHRA', classId: '4B' },
+            { id: 's_4B_5', name: 'ANJELINA', classId: '4B' },
+            { id: 's_4B_6', name: 'AURORA MASYHA CABELLEN', classId: '4B' },
+            { id: 's_4B_7', name: 'BRIGITTA AGATHA SHALOM', classId: '4B' },
+            { id: 's_4B_8', name: 'CHRISTY TRIANA BUNGA', classId: '4B' },
+            { id: 's_4B_9', name: 'DIAN AULOPA', classId: '4B' },
+            { id: 's_4B_10', name: 'FAQIH AL KAIS FIDDINAN', classId: '4B' },
+            { id: 's_4B_11', name: 'KEIZI GRACIO', classId: '4B' },
+            { id: 's_4B_12', name: 'MUHAMMAD AKBAR RAMADHAN', classId: '4B' },
+            { id: 's_4B_13', name: 'MUHAMMAD ANUGRAH RAMADHAN', classId: '4B' },
+            { id: 's_4B_14', name: 'MUHAMMAD ARAFA', classId: '4B' },
+            { id: 's_4B_15', name: 'MUHAMMAD FADEL AL PARISI', classId: '4B' },
+            { id: 's_4B_16', name: 'MUHAMMAD FAHMI RIZALDI', classId: '4B' },
+            { id: 's_4B_17', name: 'MUHAMMAD RIZKY FAREL', classId: '4B' },
+            { id: 's_4B_18', name: 'NADIVA BHARADUTA ADIWIBOWO', classId: '4B' },
+            { id: 's_4B_19', name: 'NAJWA KEYSIA JAFAR', classId: '4B' },
+            { id: 's_4B_20', name: 'RANGGA VALENTINO TODING', classId: '4B' },
+            { id: 's_4B_21', name: 'REFANIA CHALISTA', classId: '4B' },
+            { id: 's_4B_22', name: 'RENSHA OBED', classId: '4B' },
+            { id: 's_4B_23', name: 'Sagita Try Ayuni', classId: '4B' },
+            { id: 's_4B_24', name: 'Salsabila Azzahra', classId: '4B' },
+            { id: 's_4B_25', name: 'SITI NURAFIAH', classId: '4B' },
+            { id: 's_4B_26', name: 'STEVEN ASA TONAPA YUSUF AMPANGALLO', classId: '4B' },
+            { id: 's_4B_27', name: 'SURYAH RAMADAN', classId: '4B' },
+            { id: 's_4B_28', name: 'SYAHID', classId: '4B' },
+            // KELAS 4C
+            { id: 's_4C_1', name: 'ABGILBER ARIADY BOROTODING', classId: '4C' },
+            { id: 's_4C_2', name: 'AFIKA NAILA AKBAR', classId: '4C' },
+            { id: 's_4C_3', name: 'AISHA ALIFA', classId: '4C' },
+            { id: 's_4C_4', name: 'AQIFA NAILA', classId: '4C' },
+            { id: 's_4C_5', name: 'AUFA AQIFA', classId: '4C' },
+            { id: 's_4C_6', name: 'AZHURA LATAZA', classId: '4C' },
+            { id: 's_4C_7', name: 'ELSIE KRISTIANI HENDRIK', classId: '4C' },
+            { id: 's_4C_8', name: 'FAIZ ACHMAD FAUZAN', classId: '4C' },
+            { id: 's_4C_9', name: 'FARIS RAHMAT MAULANA', classId: '4C' },
+            { id: 's_4C_10', name: 'GAVRIEL NOAH PALONDONGAN', classId: '4C' },
+            { id: 's_4C_11', name: 'GERSON LUDO SAMPE', classId: '4C' },
+            { id: 's_4C_12', name: 'HABIBIE AL KHOIR', classId: '4C' },
+            { id: 's_4C_13', name: 'HASYA FIKHRIYA ASHARI', classId: '4C' },
+            { id: 's_4C_14', name: 'HERINKHA AUSTRIN PANGALINAN', classId: '4C' },
+            { id: 's_4C_15', name: 'KHALIFFAH ZHAKIA ANTONIETA', classId: '4C' },
+            { id: 's_4C_16', name: 'KRISNA SETIYAWAN', classId: '4C' },
+            { id: 's_4C_17', name: 'MEHRUNNISA', classId: '4C' },
+            { id: 's_4C_18', name: 'MOH ARIEF ADEWINARKO', classId: '4C' },
+            { id: 's_4C_19', name: 'MUHAMMAD ABIZAR', classId: '4C' },
+            { id: 's_4C_20', name: 'MUHAMMAD ADAM AL FATIH', classId: '4C' },
+            { id: 's_4C_21', name: 'MUHAMMAD FADLAN', classId: '4C' },
+            { id: 's_4C_22', name: 'MUHAMMAD NASRULLAH', classId: '4C' },
+            { id: 's_4C_23', name: 'PASKAL DEWA PANDAWA SONGGA\'', classId: '4C' },
+            { id: 's_4C_24', name: 'RAISSA KYLA LVENA', classId: '4C' },
+            { id: 's_4C_25', name: 'RIZQY PUTRI RAHMADANIAH', classId: '4C' },
+            { id: 's_4C_26', name: 'SHEINA GRACE TO\'UMA', classId: '4C' },
+            { id: 's_4C_27', name: 'WAHYU BAHRI TUNTUN', classId: '4C' },
+            { id: 's_4C_28', name: 'WILDAN AIZAR HABIBIE', classId: '4C' },
+            // KELAS 4D
+            { id: 's_4D_1', name: 'AGNI AZTANI AFIFA', classId: '4D' },
+            { id: 's_4D_2', name: 'ALDEBARAN NABHAN PRADIPTA', classId: '4D' },
+            { id: 's_4D_3', name: 'AMIRA RAIS', classId: '4D' },
+            { id: 's_4D_4', name: 'ANANDA CLAUDYA SOLO', classId: '4D' },
+            { id: 's_4D_5', name: 'AYUB RASYID', classId: '4D' },
+            { id: 's_4D_6', name: 'CALYSTA NATANIA SOMBOLAYUK', classId: '4D' },
+            { id: 's_4D_7', name: 'CITRA KAYLA PUTRI', classId: '4D' },
+            { id: 's_4D_8', name: 'FAYOLA ALBRETA TOALLO', classId: '4D' },
+            { id: 's_4D_9', name: 'HIZKIA NANDE', classId: '4D' },
+            { id: 's_4D_10', name: 'IKRAM MUSLIMIN', classId: '4D' },
+            { id: 's_4D_11', name: 'INAYA NURUL AFIFA', classId: '4D' },
+            { id: 's_4D_12', name: 'JOSUA SEFTYAN TONAPA', classId: '4D' },
+            { id: 's_4D_13', name: 'KHODIJA HILMI AZ ZAHRA', classId: '4D' },
+            { id: 's_4D_14', name: 'MUH. AZWIN FIQO MAULANA', classId: '4D' },
+            { id: 's_4D_15', name: 'MUH. FIRJATULLAH', classId: '4D' },
+            { id: 's_4D_16', name: 'MUH. RAYHAN FARDIUS', classId: '4D' },
+            { id: 's_4D_17', name: 'MUHAMAD SHOLE HAFIZ', classId: '4D' },
+            { id: 's_4D_18', name: 'MUHAMMAD RAFARDHAN AL-ARKHAN KAMAL', classId: '4D' },
+            { id: 's_4D_19', name: 'MUHAMMAD REZQY HAKIM', classId: '4D' },
+            { id: 's_4D_20', name: 'MUHAMMAD RISMAN HIDAYAT', classId: '4D' },
+            { id: 's_4D_21', name: 'NUR AL WAHYUNI', classId: '4D' },
+            { id: 's_4D_22', name: 'NUR AQILA', classId: '4D' },
+            { id: 's_4D_23', name: 'RIMA VANESSA ISTAFI ULBINA', classId: '4D' },
+            { id: 's_4D_24', name: 'TIAS DWI SAPUTRA', classId: '4D' },
+            { id: 's_4D_25', name: 'TRI AHMAT DANI', classId: '4D' },
+            { id: 's_4D_26', name: 'WINDA OLIVIA TASI', classId: '4D' },
+            // KELAS 5A
+            { id: 's_5A_1', name: 'AFITA LIA PUTRI', classId: '5A' },
+            { id: 's_5A_2', name: 'AHDANIA SAPUTRI', classId: '5A' },
+            { id: 's_5A_3', name: 'AHMAD RIZKI RADITIA', classId: '5A' },
+            { id: 's_5A_4', name: 'AL FAUZAN', classId: '5A' },
+            { id: 's_5A_5', name: 'ANGELICA GRIMONIA PANGALINAN', classId: '5A' },
+            { id: 's_5A_6', name: 'ARJUNA', classId: '5A' },
+            { id: 's_5A_7', name: 'AULIA ADZKIA AMALIA', classId: '5A' },
+            { id: 's_5A_8', name: 'AZALEA ZAHIRA', classId: '5A' },
+            { id: 's_5A_9', name: 'FEBRIAN RIVALDO TANDI', classId: '5A' },
+            { id: 's_5A_10', name: 'GRADY AYUB NATALIANDO', classId: '5A' },
+            { id: 's_5A_11', name: 'HILDAGARDIS JEDO WITI', classId: '5A' },
+            { id: 's_5A_12', name: 'HISKIA RISKI', classId: '5A' },
+            { id: 's_5A_13', name: 'ISLAMI ADIBAH', classId: '5A' },
+            { id: 's_5A_14', name: 'JULIANA ANGGUN', classId: '5A' },
+            { id: 's_5A_15', name: 'KATHRYN OLIVIA', classId: '5A' },
+            { id: 's_5A_16', name: 'KEYSIA PUTRI ASYLA RUBEN', classId: '5A' },
+            { id: 's_5A_17', name: 'MUHAMMAD AKBAR', classId: '5A' },
+            { id: 's_5A_18', name: 'MUHAMMAD GHALIEB HAMZAH', classId: '5A' },
+            { id: 's_5A_19', name: 'MUHAMMAD SOFIYAN ARSYAD', classId: '5A' },
+            { id: 's_5A_20', name: 'NUR SALSABILA', classId: '5A' },
+            { id: 's_5A_21', name: 'RHISNA AISYAH KANAYA', classId: '5A' },
+            { id: 's_5A_22', name: 'SAFIRA DAMAYANTI', classId: '5A' },
+            { id: 's_5A_23', name: 'SHEENA MIKAILA', classId: '5A' },
+            { id: 's_5A_24', name: 'SIKANDAR PRATAMA', classId: '5A' },
+            { id: 's_5A_25', name: 'SULTHAN FARIS HIZBULLOH', classId: '5A' },
+            { id: 's_5A_26', name: 'SYAMIL ASNAWI', classId: '5A' },
+            { id: 's_5A_27', name: 'SYIFA SAUQIYAH', classId: '5A' },
+            { id: 's_5A_28', name: 'WILLIAM ALVESO TA\'DUNG', classId: '5A' },
+            // KELAS 5B
+            { id: 's_5B_1', name: 'Achmad Khafi Athalilah', classId: '5B' },
+            { id: 's_5B_2', name: 'AHMAD NUR ABDULLAH', classId: '5B' },
+            { id: 's_5B_3', name: 'AHMAD QURAIS SHIHAB', classId: '5B' },
+            { id: 's_5B_4', name: 'Aulia Azzahra', classId: '5B' },
+            { id: 's_5B_5', name: 'AVELYN MARIA ALEXA', classId: '5B' },
+            { id: 's_5B_6', name: 'DEVILIA GRECIA PUTRI', classId: '5B' },
+            { id: 's_5B_7', name: 'FAIZ AINNURACHMAN SYAM', classId: '5B' },
+            { id: 's_5B_8', name: 'FAIZA ALYA AZIZA', classId: '5B' },
+            { id: 's_5B_9', name: 'KHUSNUL KHOTIMAH', classId: '5B' },
+            { id: 's_5B_10', name: 'LIYONEL JUNIUS TANGKE', classId: '5B' },
+            { id: 's_5B_11', name: 'LUTHFIA ZAHIRAH', classId: '5B' },
+            { id: 's_5B_12', name: 'MARIA AFRILDAH YOU ANITA', classId: '5B' },
+            { id: 's_5B_13', name: 'MARIYA MARIANTI SRI YUNI', classId: '5B' },
+            { id: 's_5B_14', name: 'MEISYA PUTRI RAHMAWATI', classId: '5B' },
+            { id: 's_5B_15', name: 'MUH. IKHWAN JABAR', classId: '5B' },
+            { id: 's_5B_16', name: 'Muhammad Amril', classId: '5B' },
+            { id: 's_5B_17', name: 'NATHANIA APRILIANI', classId: '5B' },
+            { id: 's_5B_18', name: 'NAURA ALESHA SUBONO', classId: '5B' },
+            { id: 's_5B_19', name: 'NOEL RURU', classId: '5B' },
+            { id: 's_5B_20', name: 'NURLAELA QADARIYAH', classId: '5B' },
+            { id: 's_5B_21', name: 'PANGERAN MAYDER STUCKER', classId: '5B' },
+            { id: 's_5B_22', name: 'RAGIL SYAPUTRA', classId: '5B' },
+            { id: 's_5B_23', name: 'Revi Sisilia', classId: '5B' },
+            { id: 's_5B_24', name: 'Siti Alvirah Azzahra Ali', classId: '5B' },
+            { id: 's_5B_25', name: 'SITI ZUHAILAH', classId: '5B' },
+            { id: 's_5B_26', name: 'TITA KHAIRUNNISA', classId: '5B' },
+            { id: 's_5B_27', name: 'YOHANIS MINGGU', classId: '5B' },
+            // KELAS 5C
+            { id: 's_5C_1', name: 'AERILYN BELVANIA ELEANOR', classId: '5C' },
+            { id: 's_5C_2', name: 'AGIRAH PANGALINAN', classId: '5C' },
+            { id: 's_5C_3', name: 'Alhasrul', classId: '5C' },
+            { id: 's_5C_4', name: 'AMANDA RISKI NOVIANTO', classId: '5C' },
+            { id: 's_5C_5', name: 'ANUGRAH TANDO', classId: '5C' },
+            { id: 's_5C_6', name: 'AZ ZAHRANA NURFAUZHIA LATHUFHA', classId: '5C' },
+            { id: 's_5C_7', name: 'Balqis Tamania Ramadani', classId: '5C' },
+            { id: 's_5C_8', name: 'BRYAN RUPA', classId: '5C' },
+            { id: 's_5C_9', name: 'JERISMAS KARMATING', classId: '5C' },
+            { id: 's_5C_10', name: 'KHAIRANIL WASILAH', classId: '5C' },
+            { id: 's_5C_11', name: 'M. UWAIS AL GHAZALI', classId: '5C' },
+            { id: 's_5C_12', name: 'MICHAEL', classId: '5C' },
+            { id: 's_5C_13', name: 'MUHAMMAD ALVIN', classId: '5C' },
+            { id: 's_5C_14', name: 'MUHAMMAD MUTHI ALI ZUFAR', classId: '5C' },
+            { id: 's_5C_15', name: 'NAYLA SALSABILA PUTRI', classId: '5C' },
+            { id: 's_5C_16', name: 'NUR ADELIA AISYAH', classId: '5C' },
+            { id: 's_5C_17', name: 'NUR AINI RUSDI', classId: '5C' },
+            { id: 's_5C_18', name: 'NUR SALSABILLA RAMADHANI', classId: '5C' },
+            { id: 's_5C_19', name: 'RAHMADANSYAH SULAIMAN', classId: '5C' },
+            { id: 's_5C_20', name: 'RALDI', classId: '5C' },
+            { id: 's_5C_21', name: 'REFAEL KURNIAWAN', classId: '5C' },
+            { id: 's_5C_22', name: 'RIVANA LETISYA BUNGA', classId: '5C' },
+            { id: 's_5C_23', name: 'SARTHIKA KANAN', classId: '5C' },
+            { id: 's_5C_24', name: 'Suci Ramadanni', classId: '5C' },
+            { id: 's_5C_25', name: 'SULTHON ASADDULLOH', classId: '5C' },
+            { id: 's_5C_26', name: 'SURYA DARMA', classId: '5C' },
+            { id: 's_5C_27', name: 'ZAHRA NUR SHAKILA', classId: '5C' },
+            // KELAS 5D
+            { id: 's_5D_1', name: 'AAFIQ ZAHDAN ZAINI', classId: '5D' },
+            { id: 's_5D_2', name: 'ABIDZAR SYAHBIB ARSYAHFIN', classId: '5D' },
+            { id: 's_5D_3', name: 'AFIAH HUMAIRA TARUNG', classId: '5D' },
+            { id: 's_5D_4', name: 'AHMAD RIZKY SAPUTRA', classId: '5D' },
+            { id: 's_5D_5', name: 'ALIEF FITRAH RAMADHANI', classId: '5D' },
+            { id: 's_5D_6', name: 'ALYA NUR AFIFAH', classId: '5D' },
+            { id: 's_5D_7', name: 'AMANDA PUTRI AYUNDA', classId: '5D' },
+            { id: 's_5D_8', name: 'AMELIA RAMADANI', classId: '5D' },
+            { id: 's_5D_9', name: 'ANDI MIFTAHUL VHIQRAM', classId: '5D' },
+            { id: 's_5D_10', name: 'DWI SEILANY SERI', classId: '5D' },
+            { id: 's_5D_11', name: 'FLORENCE SAMPE MISANAN', classId: '5D' },
+            { id: 's_5D_12', name: 'GEORGIA THEODORAN MASALLE', classId: '5D' },
+            { id: 's_5D_13', name: 'GERALDJUNA TONAPA', classId: '5D' },
+            { id: 's_5D_14', name: 'INDAH SIFA TALIA', classId: '5D' },
+            { id: 's_5D_15', name: 'M. NABIL MUSSAFAR', classId: '5D' },
+            { id: 's_5D_16', name: 'MARWAH', classId: '5D' },
+            { id: 's_5D_17', name: 'MICHAEL SAMPE', classId: '5D' },
+            { id: 's_5D_18', name: 'MUHAMMAD ALTHAF ALAMGIR', classId: '5D' },
+            { id: 's_5D_19', name: 'MUHAMMAD HABIBIE', classId: '5D' },
+            { id: 's_5D_20', name: 'Muhammad Raffa Azka Putra', classId: '5D' },
+            { id: 's_5D_21', name: 'NUR SYAKILA', classId: '5D' },
+            { id: 's_5D_22', name: 'PUTRI BILQIS ZAHROTUSITA', classId: '5D' },
+            { id: 's_5D_23', name: 'RAEMA MEISWAN', classId: '5D' },
+            { id: 's_5D_24', name: 'RAIHAN MUSTHAFA AHMAD', classId: '5D' },
+            { id: 's_5D_25', name: 'RAISYAH SABRINA SYAM', classId: '5D' },
+            { id: 's_5D_26', name: 'REVA PERMATA SARI', classId: '5D' },
+            { id: 's_5D_27', name: 'RONI', classId: '5D' },
+            { id: 's_5D_28', name: 'SAHRUL AKBAR', classId: '5D' }
+        ];
+
+        // --- ICONS (SVG STRINGS) ---
+        const Icons = {
+            Sun: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>,
+            Moon: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>,
+            Heart: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>,
+            Activity: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>,
+            Utensils: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>,
+            BookOpen: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>,
+            Users: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>,
+            CheckCircle: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4 12 14.01l-3-3"/></svg>,
+            Calendar: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>,
+            Trophy: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>,
+            Star: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>,
+            User: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>,
+            LogOut: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>,
+            Award: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg>,
+            MessageSquare: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>,
+            Video: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m22 8-6 4 6 4V8Z"/><rect width="14" height="12" x="2" y="6" rx="2" ry="2"/></svg>,
+            Music: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>,
+            ChevronDown: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg>,
+            ChevronUp: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m18 15-6-6-6 6"/></svg>,
+            Close: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>,
+            Refresh: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>
+        };
+
+        // --- STICKER & VALIDATION CONSTANTS ---
+        const VALIDATION_OPTIONS = [
+            { label: "Sangat Baik", value: "sangat_baik", color: "bg-green-100 text-green-700 border-green-300", icon: "🌟", desc: "Luar Biasa!" },
+            { label: "Baik", value: "baik", color: "bg-blue-100 text-blue-700 border-blue-300", icon: "👍", desc: "Pertahankan!" },
+            { label: "Cukup", value: "cukup", color: "bg-yellow-100 text-yellow-700 border-yellow-300", icon: "🙂", desc: "Tingkatkan lagi." },
+            { label: "Kurang", value: "kurang", color: "bg-red-100 text-red-700 border-red-300", icon: "💪", desc: "Ayo semangat!" }
+        ];
+
+        const HABITS = [
+          { 
+            id: 'h1', title: 'Bangun Pagi', icon: Icons.Sun, color: 'text-yellow-500', desc: 'Target: 04.00 - 05.00', type: 'time',
+            items: ['Bangun tidur antara pukul 04.00 - 05.00.', 'Merapikan tempat tidur sendiri.']
+          },
+          { 
+            id: 'h2', title: 'Beribadah', icon: Icons.Heart, color: 'text-purple-500', desc: 'Sholat/Ibadah & Doa', type: 'check',
+            items: ['Melaksanakan ibadah sholat 5 waktu.', 'Berdoa sebelum belajar.', 'Membaca kitab suci/mengaji.']
+          },
+          { 
+            id: 'h3', title: 'Membantu Ortu', icon: Icons.Activity, color: 'text-red-500', desc: 'Bakti Orang Tua', type: 'check',
+            items: ['Membantu pekerjaan rumah ringan.', 'Berpamitan sebelum berangkat sekolah.', 'Menyapa orang tua dengan sopan.']
+          },
+          { 
+            id: 'h4', title: 'Makan Sehat', icon: Icons.Utensils, color: 'text-green-500', desc: 'Gizi & Sarapan', type: 'check',
+            items: ['Sarapan sebelum berangkat sekolah.', 'Membawa bekal sehat.', 'Minum air putih cukup.', 'Tidak jajan sembarangan.']
+          },
+          { 
+            id: 'h5', title: 'Belajar', icon: Icons.BookOpen, color: 'text-blue-500', desc: 'Belajar Mandiri', type: 'check',
+            items: ['Mengulang pelajaran sekolah.', 'Mengerjakan PR.', 'Membaca buku cerita/pengetahuan.']
+          },
+          { 
+            id: 'h6', title: 'Kebersihan', icon: Icons.CheckCircle, color: 'text-teal-500', desc: 'Diri & Lingkungan', type: 'check',
+            items: ['Mandi 2x sehari.', 'Sikat gigi sesudah makan/sebelum tidur.', 'Membuang sampah pada tempatnya.']
+          },
+          { 
+            id: 'h7', title: 'Tidur Malam', icon: Icons.Moon, color: 'text-indigo-600', desc: 'Maksimal 21:00', type: 'time',
+            items: ['Tidur tidak larut malam (maks jam 9).', 'Berdoa sebelum tidur.']
+          },
+        ];
+
+        // --- COMPONENTS ---
+
+        const Card = ({ children, className = '' }) => (
+            <div className={`bg-white rounded-xl shadow-sm border border-slate-100 ${className}`}>
+                {children}
+            </div>
+        );
+
+        const TimePicker24H = ({ value, onChange, disabled }) => {
+            const [hours, minutes] = (value || "00:00").split(":");
+
+            const handleHourChange = (e) => {
+                const newH = e.target.value;
+                onChange(`${newH}:${minutes}`);
+            };
+
+            const handleMinuteChange = (e) => {
+                const newM = e.target.value;
+                onChange(`${hours}:${newM}`);
+            };
+
+            const hourOptions = Array.from({ length: 24 }, (_, i) => i.toString().padStart(2, '0'));
+            const minuteOptions = Array.from({ length: 60 }, (_, i) => i.toString().padStart(2, '0'));
+
+            return (
+                <div className="flex items-center gap-1 bg-white border-2 border-blue-100 rounded-lg p-1 shadow-sm">
+                    <select 
+                        value={hours} 
+                        onChange={handleHourChange}
+                        disabled={disabled}
+                        className="bg-transparent text-sm font-bold text-blue-600 outline-none p-1 cursor-pointer appearance-none text-center min-w-[40px]"
+                    >
+                        {hourOptions.map(h => <option key={h} value={h}>{h}</option>)}
+                    </select>
+                    <span className="text-blue-300 font-bold">:</span>
+                    <select 
+                        value={minutes} 
+                        onChange={handleMinuteChange}
+                        disabled={disabled}
+                        className="bg-transparent text-sm font-bold text-blue-600 outline-none p-1 cursor-pointer appearance-none text-center min-w-[40px]"
+                    >
+                        {minuteOptions.map(m => <option key={m} value={m}>{m}</option>)}
+                    </select>
+                </div>
+            );
+        };
+
+        // Setup Instruction Screen
+        function SetupInstruction() {
+            return (
+                <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+                    <Card className="w-full p-8 text-center animate-fade-in-up">
+                        <div className="w-20 h-20 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-6">
+                            <Icons.Sun />
+                        </div>
+                        <h1 className="text-2xl font-bold text-slate-800 mb-2">Konfigurasi Diperlukan</h1>
+                        <p className="text-slate-600 mb-6">
+                            Aplikasi belum terhubung ke database. Silakan atur konfigurasi Firebase di dalam kode (bagian <code>firebaseConfig</code>).
+                        </p>
+                    </Card>
+                </div>
+            );
+        }
+
+        function HabitList({ initialData, onSave, isReadOnly }) {
+            const [data, setData] = React.useState({});
+            const [expandedHabit, setExpandedHabit] = React.useState(null);
+            const [showConfirm, setShowConfirm] = React.useState(false);
+
+            React.useEffect(() => {
+                const defaults = {};
+                HABITS.forEach(h => {
+                    defaults[h.id] = initialData[h.id] || { status: false, timeValue: '' };
+                });
+                setData(defaults);
+            }, [initialData]);
+
+            const toggleExpand = (id) => {
+                setExpandedHabit(expandedHabit === id ? null : id);
+            };
+
+            const handleChange = (id, field, value) => {
+                if (isReadOnly) return;
+                
+                const newData = {
+                    ...data,
+                    [id]: { ...data[id], [field]: value }
+                };
+
+                // Logic Bangun Pagi
+                if (id === 'h1' && field === 'timeValue') { 
+                    const [hours, mins] = value.split(':').map(Number);
+                    const timeVal = hours + (mins/60);
+                    // Bangun ideal 04:00 - 05:00
+                    newData[id].status = timeVal >= 4 && timeVal <= 5.5;
+                }
+                
+                // Logic Tidur
+                if (id === 'h7' && field === 'timeValue') { 
+                    const [hours, mins] = value.split(':').map(Number);
+                    // Tidur ideal sebelum jam 21:00
+                    // Kita anggap jam 18:00 - 21:00 adalah waktu tidur anak SD yang baik
+                    const timeVal = hours + (mins/60);
+                    newData[id].status = (timeVal >= 18 && timeVal <= 21); 
+                }
+
+                setData(newData);
+            };
+
+            const triggerConfirm = () => {
+                setShowConfirm(true);
+            }
+
+            const confirmSave = () => {
+                setShowConfirm(false);
+                onSave({
+                    ...data
+                });
+            };
+
+            return (
+                <div className="space-y-4">
+                    {HABITS.map(habit => {
+                        const itemData = data[habit.id] || { status: false, timeValue: '' };
+                        const Icon = habit.icon;
+                        const isExpanded = expandedHabit === habit.id;
+                        
+                        return (
+                            <Card key={habit.id} className="p-4 transition-all hover:shadow-md">
+                                <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                                    <div className={`p-3 rounded-xl bg-slate-50 ${habit.color}`}>
+                                        <Icon />
+                                    </div>
+                                    <div className="flex-1 cursor-pointer" onClick={() => toggleExpand(habit.id)}>
+                                        <h3 className="font-bold text-slate-800 flex items-center gap-2">
+                                            {habit.title}
+                                            {isExpanded ? <Icons.ChevronUp /> : <Icons.ChevronDown />}
+                                        </h3>
+                                        <p className="text-xs text-slate-500">{habit.desc}</p>
+                                    </div>
+                                    
+                                    <div className="flex items-center gap-4">
+                                        {habit.type === 'time' && (
+                                            <div className="flex flex-col items-end gap-1">
+                                                <TimePicker24H 
+                                                    value={itemData.timeValue}
+                                                    onChange={(val) => handleChange(habit.id, 'timeValue', val)}
+                                                    disabled={isReadOnly}
+                                                />
+                                            </div>
+                                        )}
+                                        
+                                        <button
+                                            disabled={isReadOnly || habit.type === 'time'}
+                                            onClick={() => handleChange(habit.id, 'status', !itemData.status)}
+                                            className={`w-12 h-12 rounded-full flex items-center justify-center transition-all ${
+                                                itemData.status 
+                                                ? 'bg-green-500 text-white shadow-green-200 shadow-lg scale-105' 
+                                                : 'bg-slate-100 text-slate-300 hover:bg-slate-200'
+                                            }`}
+                                        >
+                                            {itemData.status ? <Icons.CheckCircle /> : <div className="w-4 h-4 rounded-full border-2 border-slate-300" />}
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {isExpanded && (
+                                    <div className="mt-4 pt-3 border-t border-slate-100 bg-slate-50/50 -mx-4 -mb-4 p-4 rounded-b-xl animate-fade-in-down">
+                                        <p className="text-xs font-bold text-slate-500 uppercase mb-2">Kegiatan:</p>
+                                        <ul className="space-y-1">
+                                            {habit.items.map((item, idx) => (
+                                                <li key={idx} className="text-sm text-slate-600 flex items-start gap-2">
+                                                    <div className="w-1.5 h-1.5 rounded-full bg-blue-400 mt-1.5 shrink-0" />
+                                                    <span>{item}</span>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+                            </Card>
+                        );
+                    })}
+                    
+                    {!isReadOnly && (
+                        <div className="sticky bottom-4">
+                            <button 
+                                onClick={triggerConfirm}
+                                className="w-full bg-blue-600 text-white font-bold py-4 rounded-xl shadow-lg shadow-blue-200 active:scale-95 transition-all flex justify-center items-center gap-2"
+                            >
+                               <Icons.CheckCircle size={20}/> Simpan Jurnal
+                            </button>
+                        </div>
+                    )}
+
+                    {showConfirm && (
+                        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[100] p-4 animate-fade-in-up">
+                            <div className="bg-white w-full max-w-sm rounded-2xl p-6 shadow-2xl text-center">
+                                <div className="w-16 h-16 bg-yellow-100 text-yellow-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                                    <span className="text-3xl">⚠️</span>
+                                </div>
+                                <h3 className="font-bold text-lg text-slate-800 mb-2">Simpan Data?</h3>
+                                <p className="text-sm text-slate-500 mb-6">
+                                    Pastikan data sudah benar. Jurnal hanya bisa diisi 1 kali sehari.
+                                </p>
+                                <div className="flex gap-3">
+                                    <button onClick={() => setShowConfirm(false)} className="flex-1 py-2 text-slate-600 font-medium hover:bg-slate-100 rounded-lg transition-colors">Cek Lagi</button>
+                                    <button onClick={confirmSave} className="flex-1 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 transition-colors shadow-md">Ya, Simpan</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        function LoginScreen({ onLogin }) {
+            const [role, setRole] = React.useState('student');
+            
+            // --- FILTER KELAS 1-6 ---
+            // UBAH DEFAULT KELAS MENJADI 4, KARENA DATA UTAMA SEKARANG ADA DI 4 & 5
+            const [selectedGrade, setSelectedGrade] = React.useState('4'); 
+            const [selectedSubClass, setSelectedSubClass] = React.useState('4A');
+
+            // Guru Login
+            const [username, setUsername] = React.useState('');
+            const [password, setPassword] = React.useState('');
+            const [loginError, setLoginError] = React.useState(''); 
+
+            // Logic Sub-Class (1A, 1B, 1C, dst)
+            const availableSubClasses = React.useMemo(() => {
+                const classes = new Set(
+                    ALL_STUDENTS
+                    .filter(s => s.classId.startsWith(selectedGrade))
+                    .map(s => s.classId)
+                );
+                return Array.from(classes).sort();
+            }, [selectedGrade]);
+
+            React.useEffect(() => {
+                if (availableSubClasses.length > 0) {
+                    setSelectedSubClass(availableSubClasses[0]);
+                }
+            }, [selectedGrade, availableSubClasses]);
+            
+            const filteredStudents = React.useMemo(() => {
+                return ALL_STUDENTS.filter(s => s.classId === selectedSubClass);
+            }, [selectedSubClass]);
+
+            const handleLogin = (id, name, role, classId) => {
+                let childId = null;
+                if (role === 'parent') {
+                    childId = id.replace('parent_', ''); 
+                }
+                onLogin({ id, name, role, classId, childId });
+            };
+
+            const handleTeacherLogin = () => {
+                const teacher = TEACHERS.find(t => t.username === username && t.password === password);
+                if (teacher) {
+                    setLoginError('');
+                    onLogin({ id: teacher.id, name: teacher.name, role: 'teacher', classId: teacher.classId });
+                } else {
+                    setLoginError("Username atau Password salah.");
+                }
+            };
+
+            return (
+                <div className="h-full min-h-screen bg-gradient-to-br from-blue-500 to-indigo-600 flex flex-col items-center justify-center p-4">
+                    <Card className="w-full p-6 animate-fade-in-up shadow-xl">
+                        <div className="text-center mb-8">
+                            <div className="flex justify-center items-center gap-4 mb-4">
+                                <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Logo_of_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg/480px-Logo_of_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg.png" alt="Tutwuri" className="w-16 h-16 object-contain"/>
+                                <img src="https://drive.google.com/thumbnail?id=1vZ_34DBp-LqL2vv1pj4x-ZesezAKXu9h&sz=w200" alt="Logo Sekolah" className="w-16 h-16 object-contain"/>
+                            </div>
+                            <h1 className="text-3xl font-extrabold text-blue-700 tracking-tight drop-shadow-sm">Jurnal KAIH</h1>
+                            <p className="text-slate-500 text-sm font-semibold mt-1">Kebiasaan Anak Indonesia Hebat</p>
+                            <h2 className="text-xl font-bold text-orange-600 mt-2 mb-2 drop-shadow-sm">SD Negeri 041 Tarakan</h2>
+                        </div>
+
+                        <div className="flex bg-slate-100 p-1 rounded-lg mb-6">
+                            {['student', 'parent', 'teacher'].map(r => (
+                                <button
+                                    key={r}
+                                    onClick={() => setRole(r)}
+                                    className={`flex-1 py-2 text-sm font-medium rounded-md transition-all ${
+                                        role === r ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                                    }`}
+                                >
+                                    {r === 'student' ? 'Murid' : r === 'parent' ? 'Ortu' : 'Guru'}
+                                </button>
+                            ))}
+                        </div>
+
+                        <div className="space-y-4">
+                            {role === 'teacher' ? (
+                                <div className="space-y-3">
+                                    <div>
+                                        <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Username</label>
+                                        <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} className="w-full border rounded-lg p-2 text-sm outline-none focus:border-blue-500" placeholder="Username"/>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Password</label>
+                                        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full border rounded-lg p-2 text-sm outline-none focus:border-blue-500" placeholder="Password"/>
+                                    </div>
+                                    {loginError && <div className="text-red-500 text-xs text-center">{loginError}</div>}
+                                    <button onClick={handleTeacherLogin} className="w-full bg-blue-600 text-white font-bold py-3 rounded-xl shadow-lg active:scale-95 transition-all mt-2">Masuk Guru</button>
+                                </div>
+                            ) : (
+                                <>
+                                    {/* PILIH KELAS 4-5 */}
+                                    <div>
+                                        <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Tingkat Kelas</label>
+                                        <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
+                                            {['4', '5'].map(c => (
+                                                <button
+                                                    key={c}
+                                                    onClick={() => setSelectedGrade(c)}
+                                                    className={`flex-1 min-w-[50px] px-3 py-2 rounded-lg text-sm font-medium border transition-all ${
+                                                        selectedGrade === c 
+                                                        ? 'bg-blue-600 text-white border-blue-600 shadow-md' 
+                                                        : 'bg-white text-slate-600 border-slate-200'
+                                                    }`}
+                                                >
+                                                    {c}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    {availableSubClasses.length > 0 && (
+                                        <div className="animate-fade-in-up">
+                                            <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Sub Kelas</label>
+                                            <div className="relative">
+                                                <select 
+                                                    value={selectedSubClass}
+                                                    onChange={(e) => setSelectedSubClass(e.target.value)}
+                                                    className="w-full bg-white border border-slate-300 text-slate-700 py-3 px-4 rounded-xl focus:outline-none focus:border-blue-500 font-medium appearance-none"
+                                                >
+                                                    {availableSubClasses.map(cls => (
+                                                        <option key={cls} value={cls}>Kelas {cls}</option>
+                                                    ))}
+                                                </select>
+                                                <div className="absolute inset-y-0 right-0 flex items-center px-4 pointer-events-none text-slate-500">▼</div>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    <div className="pt-2">
+                                        <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
+                                            {role === 'student' ? 'Nama Siswa' : 'Nama Anak'} 
+                                            <span className="text-slate-400 font-normal ml-1">({filteredStudents.length})</span>
+                                        </label>
+                                        <div className="max-h-60 overflow-y-auto space-y-2 border rounded-xl p-2 bg-slate-50 student-list">
+                                            {filteredStudents.length > 0 ? (
+                                                filteredStudents.map(s => (
+                                                    <button
+                                                        key={s.id}
+                                                        onClick={() => handleLogin(role === 'student' ? s.id : `parent_${s.id}`, role === 'student' ? s.name : `Ortu ${s.name}`, role, s.classId)}
+                                                        className="w-full flex items-center p-3 bg-white border rounded-lg hover:border-blue-500 hover:shadow-sm transition-all text-left group"
+                                                    >
+                                                        <div className="w-8 h-8 rounded-full bg-slate-100 group-hover:bg-blue-50 flex items-center justify-center mr-3 text-xs font-bold text-slate-500 group-hover:text-blue-600 transition-colors">
+                                                            {s.name.substring(0, 1)}
+                                                        </div>
+                                                        <div className="flex-1">
+                                                            <span className="block text-sm font-medium text-slate-700 group-hover:text-blue-700">{s.name}</span>
+                                                            <span className="block text-[10px] text-slate-400">{s.classId}</span>
+                                                        </div>
+                                                    </button>
+                                                ))
+                                            ) : (
+                                                <div className="text-center py-8 text-slate-400 text-sm">Tidak ada data siswa</div>
+                                            )}
+                                        </div>
+                                    </div>
+                                </>
+                            )}
+                        </div>
+                    </Card>
+                </div>
+            );
+        }
+
+        function App() {
+            if (!isConfigValid) return <SetupInstruction />;
+
+            const [user, setUser] = React.useState(null);
+            const [appUser, setAppUser] = React.useState(null);
+            const [loading, setLoading] = React.useState(true);
+
+            React.useEffect(() => {
+                const initAuth = async () => {
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        try { await auth.signInWithCustomToken(__initial_auth_token); } 
+                        catch (e) { await auth.signInAnonymously(); }
+                    } else {
+                        await auth.signInAnonymously();
+                    }
+                };
+                initAuth();
+                const unsubscribe = auth.onAuthStateChanged((u) => {
+                    setUser(u);
+                    setLoading(false);
+                });
+                return () => unsubscribe();
+            }, []);
+
+            if (loading) return <div className="h-screen flex items-center justify-center bg-slate-100 text-slate-500">Memuat...</div>;
+            if (!appUser) return <LoginScreen onLogin={setAppUser} />;
+
+            return (
+                <div className="min-h-screen font-sans text-slate-800 pb-20 bg-slate-50">
+                    <header className="bg-white border-b sticky top-0 z-50">
+                        <div className="w-full px-4 h-16 flex items-center justify-between">
+                            <div className="flex items-center gap-3">
+                                <h1 className="font-bold text-sm text-blue-600">Jurnal KAIH</h1>
+                            </div>
+                            <div className="flex items-center gap-3">
+                                <span className="text-xs font-semibold text-slate-500 text-right">{appUser.name}<br/>{appUser.role === 'teacher' ? 'Guru' : appUser.classId}</span>
+                                <button onClick={() => setAppUser(null)} className="p-2 text-red-500 bg-red-50 rounded-lg"><Icons.LogOut/></button>
+                            </div>
+                        </div>
+                    </header>
+                    <main className="w-full p-4">
+                        {appUser.role === 'student' && <StudentDashboard user={appUser} firebaseUser={user} />}
+                        {appUser.role === 'teacher' && <TeacherDashboard user={appUser} firebaseUser={user} />}
+                        {appUser.role === 'parent' && <ParentDashboard user={appUser} firebaseUser={user} />}
+                    </main>
+                </div>
+            );
+        }
+
+        // --- DASHBOARDS ---
+
+        function ParentDashboard({ user, firebaseUser }) {
+             const [date, setDate] = React.useState(new Date().toISOString().split('T')[0]);
+             const [childLog, setChildLog] = React.useState(null);
+             
+             React.useEffect(() => {
+                if (!firebaseUser || !user.childId) return;
+                const docRef = db.collection('artifacts').doc(appId).collection('public').doc('data').collection(`logs_${user.childId}`).doc(date);
+                docRef.onSnapshot(doc => {
+                    setChildLog(doc.exists ? doc.data() : null);
+                });
+             }, [firebaseUser, user.childId, date]);
+
+             const handleSaveValidation = async (rating) => {
+                 if (!user.childId) return;
+                 if (childLog && childLog.parentValidation) {
+                     alert("Sudah divalidasi hari ini.");
+                     return;
+                 }
+                 const stickerInfo = VALIDATION_OPTIONS.find(v => v.value === rating);
+                 const dataToUpdate = {
+                     parentValidation: {
+                         rating: rating,
+                         sticker: stickerInfo.icon,
+                         timestamp: new Date().toISOString(),
+                         parentName: user.name
+                     }
+                 };
+                 
+                 try {
+                     // 1. Simpan ke Firestore
+                     await db.collection('artifacts').doc(appId).collection('public').doc('data').collection(`logs_${user.childId}`).doc(date).set(dataToUpdate, { merge: true });
+                     
+                     // 2. Kirim ke Google Sheet (Agar masuk baris yg sama)
+                     if (GOOGLE_SHEET_SCRIPT_URL && childLog) {
+                         const sheetPayload = {
+                             role: 'parent',
+                             date: date,
+                             studentName: childLog.studentName, // Ambil nama anak dari log yg sudah ada
+                             classId: childLog.classId,
+                             parentValidation: {
+                                 rating: rating,
+                                 sticker: stickerInfo.icon
+                             }
+                         };
+                         
+                         fetch(GOOGLE_SHEET_SCRIPT_URL, {
+                             method: 'POST', mode: 'no-cors',
+                             headers: { 'Content-Type': 'application/json' },
+                             body: JSON.stringify(sheetPayload)
+                         });
+                     }
+
+                     alert("Validasi terkirim!");
+                 } catch (error) {
+                     console.error(error);
+                     alert("Gagal menyimpan validasi.");
+                 }
+             };
+
+             return (
+                <div className="space-y-6">
+                  <div className="bg-purple-600 rounded-2xl p-6 text-white shadow-lg">
+                    <h2 className="text-xl font-bold">Portal Orang Tua</h2>
+                    <p className="text-purple-100 text-sm">Memantau: {user.name.replace('Ortu ', '')}</p>
+                  </div>
+                  <div className="flex items-center justify-between bg-white p-3 rounded-xl shadow-sm border">
+                        <div className="flex items-center gap-2">
+                            <Icons.Calendar className="text-slate-500"/>
+                            <span className="text-sm font-semibold text-slate-600">Tanggal:</span>
+                        </div>
+                        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="outline-none font-medium text-slate-700"/>
+                  </div>
+
+                  {!childLog ? (
+                      <div className="text-center py-12 bg-white rounded-xl border border-dashed border-slate-300">
+                          <p className="text-slate-500 font-medium">Belum ada jurnal</p>
+                          <p className="text-xs text-slate-400">Anak belum mengisi jurnal hari ini.</p>
+                      </div>
+                  ) : (
+                      <>
+                          <Card className="p-4 bg-white">
+                              <h3 className="font-bold text-lg text-slate-800 mb-4 border-b pb-2">Isian Jurnal</h3>
+                              <HabitList initialData={childLog} isReadOnly={true} />
+                          </Card>
+                          <Card className="p-4 border-t-4 border-purple-500 bg-white">
+                              <h3 className="font-bold text-slate-800 text-center mb-2">Validasi Orang Tua</h3>
+                              {childLog.parentValidation ? (
+                                  <div className="text-center p-4 bg-purple-50 rounded-xl border border-purple-100">
+                                      <div className="text-4xl mb-2">{childLog.parentValidation.sticker}</div>
+                                      <p className="text-purple-800 font-bold">Sudah Divalidasi</p>
+                                  </div>
+                              ) : (
+                                  <div className="grid grid-cols-2 gap-3">
+                                      {VALIDATION_OPTIONS.map((opt) => (
+                                          <button key={opt.value} onClick={() => handleSaveValidation(opt.value)} className="p-3 rounded-xl border-2 flex flex-col items-center gap-1 hover:bg-purple-50">
+                                              <span className="text-2xl">{opt.icon}</span>
+                                              <span className="text-xs font-bold text-slate-700">{opt.label}</span>
+                                          </button>
+                                      ))}
+                                  </div>
+                              )}
+                          </Card>
+                      </>
+                  )}
+                </div>
+             );
+        }
+
+        function StudentDashboard({ user, firebaseUser }) {
+             const [date, setDate] = React.useState(new Date().toISOString().split('T')[0]);
+             const [logData, setLogData] = React.useState({});
+             const [isSaving, setIsSaving] = React.useState(false);
+             const [isAlreadyFilled, setIsAlreadyFilled] = React.useState(false);
+
+             React.useEffect(() => {
+                if (!firebaseUser) return;
+                const docRef = db.collection('artifacts').doc(appId).collection('public').doc('data').collection(`logs_${user.id}`);
+                docRef.onSnapshot(snapshot => {
+                      const logs = {};
+                      snapshot.forEach(doc => logs[doc.id] = doc.data());
+                      setLogData(logs);
+                      setIsAlreadyFilled(!!logs[date]);
+                    },
+                    error => { console.error("Firestore Error:", error); alert("Gagal memuat data. Cek koneksi."); }
+                );
+             }, [firebaseUser, date]);
+
+             const handleSave = async (habitData) => {
+                 setIsSaving(true);
+                 let points = 0;
+                 Object.keys(habitData).forEach(k => { if(habitData[k] && habitData[k].status) points++; });
+                 const percentage = Math.round((points/7)*100); // 7 Habit items
+
+                 const dataToSave = {
+                     role: 'student',
+                     ...habitData, 
+                     date, 
+                     studentId: user.id, 
+                     studentName: user.name, 
+                     classId: user.classId, 
+                     completionPercentage: percentage
+                 };
+
+                 try {
+                     await db.collection('artifacts').doc(appId).collection('public').doc('data').collection(`logs_${user.id}`).doc(date).set(dataToSave, { merge: true });
+                     
+                     // Kirim ke Google Sheet
+                     if (GOOGLE_SHEET_SCRIPT_URL) {
+                         // Gunakan no-cors agar tidak error di browser, meski response tidak bisa dibaca
+                         await fetch(GOOGLE_SHEET_SCRIPT_URL, {
+                             method: 'POST', mode: 'no-cors',
+                             headers: { 'Content-Type': 'application/json' },
+                             body: JSON.stringify(dataToSave)
+                         });
+                     }
+                     alert("Jurnal Berhasil Disimpan!");
+                 } catch (error) {
+                     alert("Gagal menyimpan: " + error.message);
+                 } finally {
+                     setIsSaving(false);
+                 }
+             };
+
+             return (
+                 <div className="space-y-6">
+                    <div className="bg-blue-600 rounded-2xl p-6 text-white shadow-lg">
+                        <h2 className="text-2xl font-bold">Halo, {user.name}!</h2>
+                        <p className="text-blue-100 text-sm">Ayo isi jurnal hari ini.</p>
+                    </div>
+                    <div className="flex items-center justify-between bg-white p-3 rounded-xl shadow-sm border">
+                        <Icons.Calendar className="text-slate-500"/>
+                        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="outline-none"/>
+                    </div>
+                    
+                    {isAlreadyFilled && (
+                        <div className="bg-green-100 border border-green-200 text-green-800 p-4 rounded-xl text-center font-bold">
+                            ✅ Jurnal hari ini sudah terisi.
+                        </div>
+                    )}
+
+                    <HabitList 
+                        initialData={logData[date] || {}} 
+                        onSave={handleSave} 
+                        isReadOnly={isAlreadyFilled}
+                    />
+                    
+                    {isSaving && <p className="text-center text-xs text-blue-600 animate-pulse">Menyimpan...</p>}
+                 </div>
+             )
+        }
+
+        function TeacherDashboard({ user, firebaseUser }) {
+             const [date, setDate] = React.useState(new Date().toISOString().split('T')[0]);
+             const [classLogs, setClassLogs] = React.useState([]);
+             const [selectedStudent, setSelectedStudent] = React.useState(null);
+             const [isLoading, setIsLoading] = React.useState(false);
+             
+             // Guru hanya melihat siswa yang kelasnya DIAWALI dengan kelas wali mereka
+             // Jika Guru 1A -> Lihat siswa 1A
+             // Jika Guru 1 -> Lihat siswa 1A, 1B, 1C (jika ada logic seperti itu, tapi di sini spesifik)
+             const myStudents = React.useMemo(() => {
+                 return ALL_STUDENTS.filter(s => s.classId === user.classId);
+             }, [user.classId]);
+             
+             const fetchLogs = React.useCallback(async () => {
+                if (!firebaseUser) return;
+                setIsLoading(true);
+                const logs = [];
+                for (const student of myStudents) {
+                    const docRef = db.collection('artifacts').doc(appId).collection('public').doc('data').collection(`logs_${student.id}`).doc(date);
+                    try {
+                        const doc = await docRef.get();
+                        if (doc.exists) {
+                            logs.push({ ...doc.data(), studentName: student.name, studentId: student.id });
+                        } else {
+                            logs.push({ studentName: student.name, studentId: student.id, notFilled: true });
+                        }
+                    } catch (e) { console.error(e); }
+                }
+                setClassLogs(logs);
+                setIsLoading(false);
+             }, [firebaseUser, myStudents, date]);
+
+             React.useEffect(() => { fetchLogs(); }, [fetchLogs]);
+
+             const handleSaveValidation = async (rating) => {
+                 if (!selectedStudent) return;
+                 const stickerInfo = VALIDATION_OPTIONS.find(v => v.value === rating);
+                 const dataToUpdate = {
+                     teacherValidation: {
+                         rating: rating,
+                         sticker: stickerInfo.icon,
+                         timestamp: new Date().toISOString(),
+                         teacherName: user.name
+                     }
+                 };
+                 
+                 try {
+                     // 1. Simpan ke Firestore
+                     await db.collection('artifacts').doc(appId).collection('public').doc('data').collection(`logs_${selectedStudent.studentId}`).doc(date).set(dataToUpdate, { merge: true });
+                     
+                     // 2. Kirim ke Google Sheet
+                     if (GOOGLE_SHEET_SCRIPT_URL) {
+                         const sheetPayload = {
+                             role: 'teacher',
+                             date: date,
+                             studentName: selectedStudent.studentName,
+                             classId: user.classId, 
+                             teacherValidation: {
+                                 rating: rating,
+                                 sticker: stickerInfo.icon
+                             }
+                         };
+                         
+                         fetch(GOOGLE_SHEET_SCRIPT_URL, {
+                             method: 'POST', mode: 'no-cors',
+                             headers: { 'Content-Type': 'application/json' },
+                             body: JSON.stringify(sheetPayload)
+                         });
+                     }
+    
+                     setClassLogs(prev => prev.map(log => 
+                        log.studentId === selectedStudent.studentId 
+                        ? { ...log, teacherValidation: { rating: rating, sticker: stickerInfo.icon } }
+                        : log
+                     ));
+                     setSelectedStudent(null);
+                     alert("Validasi tersimpan.");
+                 } catch (error) {
+                     console.error(error);
+                     alert("Gagal menyimpan validasi.");
+                 }
+             };
+
+             return (
+                <div className="space-y-6">
+                  <div className="bg-slate-800 rounded-2xl p-6 text-white shadow-lg">
+                    <h2 className="text-xl font-bold">Wali Kelas {user.classId}</h2>
+                    <p className="text-slate-300 text-sm font-medium mt-1">{user.name}</p>
+                  </div>
+
+                  <div className="flex items-center justify-between bg-white p-3 rounded-xl shadow-sm border">
+                        <div className="flex items-center gap-2">
+                            <Icons.Calendar className="text-slate-500"/>
+                            <span className="text-sm font-semibold text-slate-600">Tanggal:</span>
+                        </div>
+                        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="outline-none font-medium text-slate-700"/>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <Card className="p-4 text-center">
+                        <h3 className="text-xs font-bold text-slate-500 uppercase">Siswa</h3>
+                        <p className="text-2xl font-bold">{myStudents.length}</p>
+                    </Card>
+                    <Card className="p-4 text-center">
+                        <h3 className="text-xs font-bold text-slate-500 uppercase">Mengisi</h3>
+                        <p className="text-2xl font-bold text-green-600">{classLogs.filter(l => !l.notFilled).length}</p>
+                    </Card>
+                  </div>
+
+                  <Card className="overflow-hidden">
+                    <div className="bg-slate-100 px-4 py-3 border-b flex justify-between items-center">
+                        <h3 className="font-bold text-slate-700">Daftar Siswa</h3>
+                        <button onClick={fetchLogs} disabled={isLoading} className="text-blue-600"><Icons.Refresh/></button>
+                    </div>
+                    <div className="divide-y divide-slate-100">
+                        {classLogs.map((log, idx) => (
+                            <div key={idx} onClick={() => !log.notFilled && setSelectedStudent(log)} className={`p-4 flex items-center justify-between ${!log.notFilled ? 'cursor-pointer hover:bg-blue-50' : 'opacity-50'}`}>
+                                <div>
+                                    <p className="font-medium text-slate-800">{log.studentName}</p>
+                                    {!log.notFilled ? (
+                                        <div className="flex gap-2 mt-1">
+                                            {log.teacherValidation && <span className="text-[10px] px-1.5 rounded bg-blue-100 text-blue-700">{log.teacherValidation.sticker}</span>}
+                                        </div>
+                                    ) : <span className="text-xs text-red-400 italic">Belum mengisi</span>}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                  </Card>
+
+                  {selectedStudent && (
+                      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[100] p-4">
+                          <div className="bg-white w-full max-w-lg rounded-2xl max-h-[90vh] flex flex-col shadow-2xl">
+                              <div className="p-4 border-b flex justify-between items-center bg-slate-50 rounded-t-2xl">
+                                  <h3 className="font-bold">{selectedStudent.studentName}</h3>
+                                  <button onClick={() => setSelectedStudent(null)}><Icons.Close/></button>
+                              </div>
+                              <div className="p-4 overflow-y-auto flex-1">
+                                  <HabitList initialData={selectedStudent} isReadOnly={true} />
+                              </div>
+                              <div className="p-4 border-t bg-slate-50 rounded-b-2xl grid grid-cols-2 gap-3">
+                                  {VALIDATION_OPTIONS.map((opt) => (
+                                      <button key={opt.value} onClick={() => handleSaveValidation(opt.value)} className={`p-2 rounded border flex flex-col items-center ${selectedStudent.teacherValidation?.rating === opt.value ? 'bg-blue-100 border-blue-500' : 'bg-white'}`}>
+                                          <span className="text-xl">{opt.icon}</span>
+                                          <span className="text-xs font-bold">{opt.label}</span>
+                                      </button>
+                                  ))}
+                              </div>
+                          </div>
+                      </div>
+                  )}
+                </div>
+             );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
